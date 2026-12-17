@@ -1,57 +1,73 @@
-name: Build and publish Flight Lookup
-
+name: Flight Lookup public version - retired
 on:
   push:
     branches: [main]
+    paths: ['.github/workflows/pages.yml']
   workflow_dispatch:
-  schedule:
-    - cron: '17 18 * * *'
-
 permissions:
   contents: read
   pages: write
   id-token: write
-
 concurrency:
   group: flight-lookup-pages
-  cancel-in-progress: false
-
+  cancel-in-progress: true
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Flight Lookup
-        uses: actions/checkout@v6
-
-      - name: Download VRS database
-        uses: actions/checkout@v6
-        with:
-          repository: vradarserver/standing-data
-          path: upstream
-          sparse-checkout: |
-            airlines/schema-01
-            airports/schema-01
-            routes/schema-01
-          persist-credentials: false
-
-      - name: Build flight database
-        run: python3 scripts/build_db.py upstream site
-
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v6
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
-
   deploy:
-    needs: build
+    if: github.repository == 'karlbaak02-a11y/flight-lookup' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5
+      - name: Generate retirement notice only
+        shell: bash
+        run: |
+          mkdir -p retired-site
+          cat > retired-site/index.html <<'HTML'
+          <!doctype html>
+          <html lang="ko">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <meta name="robots" content="noindex, nofollow">
+          <meta name="theme-color" content="#0b1424">
+          <title>Flight Lookup</title>
+          <style>
+          *{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;background:#0b1424;color:#e9f0fa;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;text-align:center}main{max-width:440px;width:100%;padding:32px 22px;border:1px solid #2d425d;border-radius:20px;background:#142238}h1{font-size:26px;margin:0 0 22px}h2{font-size:19px;margin:0 0 16px}p{font-size:16px;line-height:1.75;color:#c2cfe0;margin:0}hr{border:0;border-top:1px solid #344963;margin:0 0 24px}
+          </style>
+          </head>
+          <body><main><h1>✈ Flight Lookup</h1><hr><h2>공개 버전 운영 종료 안내</h2><p>기존 공개 버전의 운영이 종료되었습니다.<br>계속 이용하시려면 제작자에게 연락하여<br>사용자 인증을 받으시기 바랍니다.</p></main>
+          <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});}</script>
+          </body></html>
+          HTML
+          cat > retired-site/sw.js <<'JS'
+          const CACHE='flightlookup-shell-retired-v1';
+          const ROOT=new URL('./',self.location.href);
+          const INDEX=new URL('index.html',ROOT).href;
+          self.addEventListener('install',e=>e.waitUntil((async()=>{
+            const c=await caches.open(CACHE);
+            await c.add(new Request(INDEX,{cache:'reload'}));
+            await self.skipWaiting();
+          })()));
+          self.addEventListener('activate',e=>e.waitUntil((async()=>{
+            for(const k of await caches.keys())if(k.startsWith('flightlookup-shell-')&&k!==CACHE)await caches.delete(k);
+            await self.clients.claim();
+          })()));
+          self.addEventListener('fetch',e=>{
+            const u=new URL(e.request.url);
+            if(e.request.method!=='GET'||u.origin!==ROOT.origin)return;
+            if(e.request.mode==='navigate'&&(u.pathname===ROOT.pathname||u.pathname===new URL(INDEX).pathname)){
+              e.respondWith((async()=>{
+                try{const r=await fetch(e.request,{cache:'no-store'});if(r.ok&&!r.redirected)return r;}catch{}
+                return (await caches.open(CACHE)).match(INDEX).then(r=>r||Response.error());
+              })());
+            }
+          });
+          JS
+          cp retired-site/index.html retired-site/404.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: retired-site
+      - id: deployment
+        uses: actions/deploy-pages@v4
