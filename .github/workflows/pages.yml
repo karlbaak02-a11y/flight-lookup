@@ -12,12 +12,9 @@ concurrency:
   group: flight-lookup-pages
   cancel-in-progress: true
 jobs:
-  deploy:
+  build:
     if: github.repository == 'karlbaak02-a11y/flight-lookup' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Generate retirement notice only
         shell: bash
@@ -69,5 +66,18 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: retired-site
-      - id: deployment
+          name: github-pages
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Allow uploaded artifact to become visible
+        run: sleep 60
+      - name: Deploy retirement notice
+        id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages
